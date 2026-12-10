@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coded flower garden</title>
+<meta name="claude:search" content="Particle flowers in 3D on a dark screen: lily, rose, spider lily, sunflower, lavender, hydrangea and a mixed bouquet. Pick a button and the flower closes to a bud and blooms into the next. The code panel scrolls and can be hidden or shown.">
+<style>
+html,body{margin:0;height:100%;background:#07060a;overflow:hidden;font-family:system-ui,sans-serif}
+body{display:flex}
+#p{margin:0;flex:none;width:36%;overflow:auto;overscroll-behavior:contain;padding:56px 16px 16px;box-sizing:border-box;font:11px/1.55 ui-monospace,Menlo,Consolas,monospace;color:#6a9fb5;background:#0d0c12}
+#p[hidden]{display:none}
+#h{position:fixed;top:12px;left:12px;z-index:2;background:#0d0c12}
+@media (max-aspect-ratio:1/1){#p{position:fixed;inset:0;width:100%;z-index:1}}
+main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center}
+#t{color:#9a95a8;font-size:11px;letter-spacing:.2em;text-transform:uppercase;padding:12px 0 0}
+#s{flex:1;min-height:0;width:100%;display:flex;justify-content:center}
+#s{position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#i{color:#6d687c;font-size:11px;text-align:center;padding:2px 12px}
+#n{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px 8px 16px}
+button{background:none;border:1px solid #34303f;color:#c9c4d6;border-radius:99px;padding:7px 13px;font:12px system-ui,sans-serif;cursor:pointer}
+button[aria-pressed=true]{background:#ece9f4;color:#111;border-color:#ece9f4}
+</style>
+</head>
+<body>
+<button id="h" aria-controls="p">Show code</button>
+<pre id="p" tabindex="0" aria-label="Source code" hidden></pre>
+<main><div id="t"></div><div id="s"><canvas id="c" width="720" height="1280" role="img" tabindex="0" aria-label="3D particle flowers. Arrow keys rotate, plus and minus zoom, space scatters."></canvas></div><div id="i">Drag to rotate · scroll or pinch to zoom · hover to brush the petals · click to scatter · double-click to reset</div><nav id="n"></nav></main>
+<script>
+let seed=11;
+const R=(a=0,b=1)=>{seed=(seed*16807)%2147483647;return a+(b-a)*(seed/2147483647)};
+const add=(...v)=>[0,1,2].map(i=>v.reduce((s,p)=>s+p[i],0));
+const mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+const sub=(a,b)=>add(a,mul(b,-1));
+const norm=a=>mul(a,1/(Math.hypot(...a)||1));
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const mix=(a,b,t)=>add(mul(a,1-t),mul(b,t));
+const clamp=t=>Math.max(0,Math.min(1,t));
+const smooth=(a,b,t)=>{t=clamp((t-a)/(b-a));return t*t*(3-2*t)};
+const rv=k=>[R(-k,k),R(-k,k),R(-k,k)];
+
+const pts=[],hair=[],streak=[],surf=[];
+function put(list,p,col,alpha,size){list.push(...p,...col,alpha,size,R())}
+const dot=(p,col,size=5)=>put(pts,p,col,1,size);
+function seg(list,a,b,col,al){put(list,a,col,al,1);put(list,b,col,0,1)}
+
+function lily(c,axis,L,twist){
+  const a=norm(axis),u=norm(cross([0,1,0],a)),v=cross(a,u);
+  for(let k=0;k<6;k++){
+    const th=twist+k*Math.PI/3,r=add(mul(u,Math.cos(th)),mul(v,Math.sin(th))),w=add(mul(u,-Math.sin(th)),mul(v,Math.cos(th)));
+    const outer=k%2,wid=L*(outer?.2:.29),len=L*R(.93,1.07),lift=outer?-.025:.015;
+    const P=(t,s)=>{
+      const W=wid*Math.pow(Math.sin(Math.PI*Math.pow(t,.8)),.75)*(1+.09*Math.sin(t*22+k)*Math.abs(s))+.012*(1-t);
+      return add(c,mul(r,len*t),mul(a,len*(.5*Math.sin(t*2.1)-.3*t*t*t)+W*.45*s*s+lift),mul(w,W*s));
+    };
+    const spots=Array.from({length:75},()=>[R(.14,.78),R(-.75,.75),R(.007,.02)]);
+    for(let i=0;i<8500;i++){
+      const t=R(),s=R(-1,1),p=P(t,s),e=Math.abs(s);
+      let col=mix([.62,.02,.25],[.97,.09,.42],smooth(.1,.6,t));
+      col=mix(col,[1,.5,.72],smooth(.72,1,e));
+      col=mix(col,[1,.78,.2],(1-smooth(.08,.38,e))*(1-smooth(.3,.62,t)));
+      col=mix(col,[.72,.92,.2],(1-smooth(.04,.2,e))*(1-smooth(.25,.7,t)));
+      if(e<.035&&t>.3&&t<.9)col=[.55,.02,.2];
+      if(spots.some(q=>Math.hypot((t-q[0])*len,(s-q[1])*wid)<q[2]*L*1.2))col=[.32,0,.1];
+      const light=.8+.22*Math.sin(s*7+1)*.5+.18*t+R(-.09,.09);
+      dot(p,mul(col,light),R(4,6.2));
+      if(i%7==0)surf.push(p);
+    }
+    for(let i=0;i<650;i++){
+      const t=R(.08,1),s=R()<.5?-1:1,p=P(t,s*R(.92,1));
+      const out=norm(add(mul(w,s),mul(r,t*t),rv(.7)));
+      seg(hair,p,add(p,mul(out,R(.025,.09))),[R(.8,1),R(.75,.9),1],R(.4,.85));
+    }
+  }
+  for(let k=0;k<7;k++){
+    const th=twist+k*.9,spread=add(mul(u,Math.cos(th)),mul(v,Math.sin(th)));
+    const l=L*R(.7,.9),end=add(c,mul(a,l*.85),mul(spread,k?l*.38:l*.08),[0,-l*.12,0]);
+    const mid=add(c,mul(a,l*.6),mul(spread,l*.08));
+    const q=t=>mix(mix(c,mid,t),mix(mid,end,t),t);
+    for(let i=0;i<260;i++)dot(add(q(i/260),rv(.006)),mix([.55,.78,.16],[.9,.88,.35],R()),5);
+    const side=norm(cross(a,spread));
+    for(let i=0;i<260;i++){
+      const g=norm(rv(1)),rad=Math.cbrt(R());
+      if(k)dot(add(end,mul(side,g[0]*rad*.07),mul(spread,g[1]*rad*.022),mul(a,g[2]*rad*.022)),mix([.62,.24,.02],[1,.6,.08],R()),5);
+      else dot(add(end,mul(g,rad*.028)),[.35,R(.55,.75),.2],5);
+    }
+  }
+}
+
+function tube(p0,p1,p2,rad,col,n){
+  for(let i=0;i<n;i++){
+    const t=R(),p=mix(mix(p0,p1,t),mix(p1,p2,t),t),o=norm(rv(1));
+    dot(add(p,mul(o,rad)),mul(col,.75+.5*clamp(o[0]*.5+o[2]*.6)),5);
+  }
+}
+
+function blade(base,tip,bend,wid,col,n){
+  const d=sub(tip,base),side=norm(cross(d,[0,0,1]));
+  for(let i=0;i<n;i++){
+    const t=R(),s=R(-1,1),W=wid*Math.sin(Math.PI*Math.pow(t,.7));
+    const p=add(base,mul(d,t),mul(side,s*W),[0,0,bend*Math.sin(Math.PI*t)+.35*W*s*s]);
+    dot(p,mul(col,.65+.5*Math.abs(s)+(Math.abs(s)<.07?.5:0)+R(-.08,.08)),5);
+  }
+}
+
+function bud(base,tip,rad,col,n,fuzz){
+  const d=sub(tip,base),u=norm(cross(d,[0,0,1])),v=norm(cross(d,u));
+  for(let i=0;i<n;i++){
+    const t=R(),th=R(0,6.283),W=rad*Math.pow(Math.sin(Math.PI*Math.pow(t,.85)),.8)*(1+.1*Math.cos(th*3));
+    const out=add(mul(u,Math.cos(th)),mul(v,Math.sin(th))),p=add(base,mul(d,t),mul(out,W));
+    const ridge=.7+.35*Math.abs(Math.cos(th*3));
+    dot(p,mul(Math.cos(th*3+1)>.9?[.7,.25,.35]:col,ridge+R(-.1,.1)),5);
+    if(i%14==0)seg(hair,p,add(p,mul(norm(add(out,rv(.5))),R(.02,.05))),[.85,.9,.75],fuzz);
+  }
+}
+
+
+const root=[0,-1.62,0];
+const TAU=6.2832;
+const basis=axis=>{const a=norm(axis),u=norm(cross([0,1,0],add(a,[.001,0,.002]))),v=cross(a,u);return[a,u,v]};
+const ring=(u,v,th)=>add(mul(u,Math.cos(th)),mul(v,Math.sin(th)));
+const stem=(h,rad=.022,col=[.08,.38,.11])=>tube(root,[h[0]*.25,(h[1]+root[1])/2,h[2]*.25],h,rad,col,1700);
+
+function rose(c,axis,L,base,tip){
+  const[a,u,v]=basis(axis);
+  for(let i=0;i<30;i++){
+    const f=i/29,th=i*2.4,ang=.12+1.25*f*f,len=L*(.55+.45*f),wide=1.25-.35*f;
+    const P=(t,s)=>{
+      const phi=th+s*wide*Math.sin(Math.PI*Math.min(1,t*.6+.2));
+      const out=len*Math.sin(ang*Math.min(1,t*1.15))*(.35+.65*Math.sin(t*1.7))+(t>.82?(t-.82)*len*f*1.1:0);
+      const up=len*t*Math.cos(ang*t*.8)*(.75-.25*f)-s*s*len*.12*t*t-(t>.88?(t-.88)*len*f:0);
+      return add(c,mul(ring(u,v,phi),out),mul(a,up));
+    };
+    for(let k=0;k<1300;k++){
+      const t=Math.sqrt(R()),s=R(-1,1),p=P(t,s);
+      let col=mix(base,tip,smooth(.45,1,t)*(.4+.6*f));
+      if(t>.94)col=mix(col,[1,.75,.8],.45);
+      dot(p,mul(col,.45+.55*t+.12*s+R(-.08,.08)),5);
+      if(k%25==0)surf.push(p);
+      if(k%11==0&&t>.9)seg(hair,p,add(p,mul(norm(rv(1)),.035)),[1,.7,.75],.45);
+    }
+  }
+}
+
+function sunflower(c,axis,L){
+  const[a,u,v]=basis(axis);
+  for(let row=0;row<2;row++)for(let k=0;k<22;k++){
+    const th=(k+row*.5)*TAU/22+R(-.05,.05),r=ring(u,v,th),w=ring(u,v,th+1.5708),len=L*R(.85,1.1)*(1-row*.1);
+    for(let i=0;i<420;i++){
+      const t=R(),s=R(-1,1),W=L*.12*Math.sin(Math.PI*Math.pow(t,.75));
+      const p=add(c,mul(r,L*.3+len*.7*t),mul(w,W*s),mul(a,.14*L*Math.sin(t*2.6)-row*.03+W*.3*s*s));
+      let col=mix([.95,.42,0],[1,.86,.08],smooth(.05,.75,t));
+      if(Math.abs(Math.abs(s)-.4)<.07)col=mul(col,.75);
+      dot(p,mul(col,.9+.15*row+R(-.08,.08)),5);
+      if(i%20==0)surf.push(p);
+      if(i%6==0&&Math.abs(s)>.82)seg(hair,p,add(p,mul(norm(add(r,mul(w,s),rv(.5))),R(.02,.06))),[1,.82,.2],.7);
+    }
+  }
+  for(let i=0;i<2600;i++){
+    const f=i/2600,th=i*2.39996,rad=L*.34*Math.sqrt(f);
+    const p=add(c,mul(ring(u,v,th),rad),mul(a,.05+.1*L*(1-f)+R(-.01,.015)));
+    dot(p,f>.72?[R(.55,.8),R(.3,.45),0]:[R(.18,.38),R(.07,.15),.02],5.5);
+  }
+}
+
+function spider(c,L){
+  for(let h=0;h<7;h++){
+    const th=h*TAU/7,r=[Math.cos(th),.7*Math.sin(h*2.3),Math.sin(th)],w=[-Math.sin(th),0,Math.cos(th)],o=add(c,mul(r,L*.3));
+    for(let k=-2;k<=2;k+=1){
+      const lift=R(-.25,.25);
+      const d=norm(add(r,mul(w,k*.55),[0,lift,0]));
+      const q=t=>add(o,mul(d,L*.62*Math.sin(t*2.2)),[0,L*(.75*t-.95*t*t*t),0]);
+      for(let i=0;i<300;i++){
+        const t=R(),p=add(q(t),mul(w,R(-1,1)*L*.08*Math.sin(Math.PI*t)),rv(.006));
+        dot(p,[R(.85,1),R(0,.09),R(.02,.1)],5);
+        if(i%30==0)surf.push(p);
+        if(i%9==0)seg(hair,p,add(p,rv(.03)),[1,.35,.3],.45);
+      }
+    }
+    for(let k=0;k<6;k++){
+      const d=norm(add(r,rv(.65))),end=add(o,mul(d,L*R(.7,1.05)),[0,L*R(.45,.85),0]),m=add(o,mul(d,L*.75),[0,-L*.05,0]);
+      for(let i=0;i<130;i++){const t=i/130;dot(mix(mix(o,m,t),mix(m,end,t),t),[.92,.08+.2*t,.06],3.8)}
+      for(let i=0;i<28;i++)dot(add(end,rv(.018)),[1,R(.65,.85),.15],5);
+    }
+  }
+}
+
+function lavender(){
+  for(let k=0;k<17;k++){
+    const x=(k/16-.5)*1.25+R(-.07,.07),z=R(-.3,.3),top=[x,R(.75,1.5)-x*x*.5,z],low=mix(root,top,.66);
+    tube(root,[x*.2,-.4,z*.3],top,.012,[.18,.45,.16],900);
+    for(let j=0;j<11;j++){
+      const t=j/10,c=mix(low,top,t),rad=.075*(1-t*.65);
+      for(let m=0;m<5;m++){
+        const th=m*TAU/5+j*.7,o=add(c,[Math.cos(th)*rad,R(-.02,.02),Math.sin(th)*rad]);
+        const col=mix([.42,.22,.8],[.74,.55,1],R());
+        for(let i=0;i<42;i++){const p=add(o,mul(norm(rv(1)),R(.01,.036)));dot(p,mul(col,R(.8,1.15)),4.6);if(i==0)surf.push(p)}
+        seg(hair,o,add(o,rv(.07)),[.8,.7,1],.55);
+      }
+    }
+  }
+  for(let k=0;k<9;k++){const x=(k-4)*.13;blade(root,[x*1.5,R(-.7,-.2),R(-.3,.3)],.12,.045,[.12,.34,.18],900)}
+}
+
+function hydrangea(c,rad,col){
+  for(let k=0;k<125;k++){
+    const y=1-2*(k+.5)/125,s=Math.sqrt(1-y*y),th=k*2.39996,n=[s*Math.cos(th),y,s*Math.sin(th)];
+    const o=add(c,mul(n,rad*R(.9,1.08))),[a,u,v]=basis(n),spin=R(0,TAU),shade=R(.75,1.15);
+    for(let i=0;i<110;i++){
+      const m=(i%4)*TAU/4+spin,t=Math.sqrt(R()),ang=m+R(-.7,.7)*(1-t*.4);
+      const p=add(o,mul(ring(u,v,ang),t*rad*.19),mul(a,t*t*.025));
+      dot(p,mul(mix([.93,.95,1],col,smooth(.1,.55,t)),shade),4.8);
+      if(i%30==0)surf.push(p);
+    }
+    for(let i=0;i<9;i++)dot(add(o,mul(a,.012),rv(.012)),[1,.9,.45],4.5);
+  }
+}
+
+function leaves(){
+  blade(root,[-.85,-.35,.1],.22,.17,[.05,.33,.09],3500);
+  blade(root,[.85,-.15,-.1],.22,.17,[.05,.31,.09],3500);
+}
+const RED=[[.45,0,.05],[.97,.08,.16]],PINK=[[.55,.03,.16],[1,.42,.55]];
+
+const SCENES={
+  'Lily':()=>{
+    for(const f of[[[-.4,.78,0],[-.45,.12,.88],.62,.45],[[.44,.28,.15],[.42,-.04,.9],.66,1.6],[[-.28,-.45,.18],[-.22,-.4,.86],.64,.9]]){stem(f[0],.028);lily(...f)}
+    stem([.25,1.12,-.2]);bud([.25,1.12,-.2],[.46,1.72,-.1],.095,[.52,.74,.16],5000,.5);
+    stem([.55,-.35,0]);bud([.55,-.35,0],[.5,-1,.12],.12,[.7,.72,.3],5000,.7);leaves();
+  },
+  'Rose':()=>{
+    for(const[c,ax,L,col]of[[[-.42,.55,0],[-.35,.5,.8],.55,RED],[[.4,.75,-.1],[.3,.65,.7],.52,PINK],[[.12,0,.35],[.05,.4,.92],.6,RED],[[-.05,1.15,-.3],[0,.9,.45],.45,PINK]]){stem(c);rose(c,ax,L,...col)}
+    leaves();
+  },
+  'Spider Lily':()=>{
+    for(const c of[[-.45,.35,0],[.42,.5,-.1],[0,.95,-.25],[.02,0,.3]]){stem(c,.02,[.12,.45,.1]);spider(c,.52)}
+  },
+  'Sunflower':()=>{
+    for(const[c,ax,L]of[[[-.38,.8,-.2],[-.35,.2,.9],.52],[[.38,.35,.1],[.35,.15,.92],.55],[[-.28,-.25,.3],[-.2,0,1],.52]]){stem(c,.032);sunflower(c,ax,L)}
+    leaves();
+  },
+  'Lavender':lavender,
+  'Hydrangea':()=>{
+    for(const[c,r,col]of[[[-.38,.55,0],.43,[.25,.62,.95]],[[.4,.68,-.1],.4,[.98,.34,.64]],[[.1,.12,.35],.39,[.55,.45,.95]]]){stem(c,.028);hydrangea(c,r,col)}
+    leaves();
+  },
+  'Mixed Bouquet':()=>{
+    stem([.1,1,-.35]);sunflower([.1,1,-.35],[.1,.35,.9],.5);
+    stem([-.52,.85,-.25]);spider([-.52,.85,-.25],.4);
+    stem([.55,.4,.05]);hydrangea([.55,.4,.05],.33,[.25,.62,.95]);
+    stem([-.38,.2,.2]);rose([-.38,.2,.2],[-.4,.35,.85],.48,...RED);
+    stem([.22,-.25,.4]);rose([.22,-.25,.4],[.15,.3,.94],.48,...PINK);
+    leaves();
+  }
+};
+const NAMES=Object.keys(SCENES);
+
+const canvas=document.getElementById('c');
+const gl=canvas.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});
+const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s};
+const pr=gl.createProgram();
+gl.attachShader(pr,sh(gl.VERTEX_SHADER,`attribute vec3 p;attribute vec3 col;attribute vec3 x;
+uniform float yaw,pitch,open,time,burst,hover,asp,size;uniform vec2 mouse,fit;varying vec4 v;
+void main(){
+  float k=clamp(open*1.35-x.z*.2-(p.y+1.6)*.05,0.,1.);k=k*k*(3.-2.*k);
+  vec3 shut=vec3(p.x*.07,-1.62+(p.y+1.62)*.5,p.z*.07);
+  vec3 q=mix(shut,p,k);
+  q.x+=sin(time*1.8+p.y*2.)*.008;
+  q+=vec3(sin(x.z*91.),sin(x.z*57.+1.),sin(x.z*133.+2.))*burst*.55;
+  float c=cos(yaw),s=sin(yaw);q=vec3(c*q.x+s*q.z,q.y,c*q.z-s*q.x);
+  float cp=cos(pitch),sp=sin(pitch);q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);
+  float w=(5.-q.z)/5.;
+  gl_Position=vec4(q.x*fit.x,q.y*fit.y+.02*w,-q.z*.3*w,w);
+  vec2 d=(gl_Position.xy/w-mouse)*vec2(asp,1.);
+  float push=exp(-dot(d,d)/.008)*hover*(.5+x.z);
+  gl_Position.xy+=d/(length(d)+.001)/vec2(asp,1.)*push*.07*w;
+  gl_PointSize=x.y*size/w;v=vec4(col,x.x*k);
+}`));
+gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;varying vec4 v;uniform float round,solid;
+void main(){if(round>.5&&length(gl_PointCoord-.5)>.5)discard;gl_FragColor=vec4(v.rgb,solid>.5?1.:v.a);}`));
+gl.linkProgram(pr);gl.useProgram(pr);
+const U=n=>gl.getUniformLocation(pr,n);
+const buf=list=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(list),gl.STATIC_DRAW);return[b,list.length/9]};
+
+const cache={};
+function scene(name){
+  if(cache[name])return cache[name];
+  seed=11+NAMES.indexOf(name);pts.length=hair.length=streak.length=surf.length=0;
+  SCENES[name]();
+  surf.sort((p,q)=>p[1]-q[1]);
+  for(let i=0,made=0;made<1100&&i<40000&&surf.length>80;i++){
+    const j=R(0,surf.length-60)|0,p=surf[j],q=surf[j+(R(1,59)|0)],dx=Math.abs(p[0]-q[0]);
+    if(dx<.2||dx>.8)continue;
+    const z=Math.min(p[2],q[2])-.08,g=R(.55,.85),col=[g,g*.95,g],m=[(p[0]+q[0])/2,p[1],z];
+    seg(streak,m,[p[0],p[1],z],col,.2);seg(streak,m,[q[0],p[1],z],col,.2);made++;
+  }
+  return cache[name]={pts:buf(pts),hair:buf(hair),streak:buf(streak)};
+}
+function pass([b,n],mode,round,solid){
+  gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  [['p',3,0],['col',3,12],['x',3,24]].forEach(([name,s,o])=>{const l=gl.getAttribLocation(pr,name);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,36,o)});
+  gl.uniform1f(U('round'),round);gl.uniform1f(U('solid'),solid);gl.drawArrays(mode,0,n);
+}
+const view={yaw:0,pitch:0,zoom:1,spin:0,burst:0,hover:0,mx:9,my:9,idle:0};
+function draw(name,open,time){
+  const S=scene(name);
+  const dpr=Math.min(devicePixelRatio||1,2),W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr);
+  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
+  const base=Math.min(W/720,H/1280),k=base*view.zoom;
+  gl.viewport(0,0,W,H);
+  gl.uniform2f(U('fit'),k*720/1.08/W,k*1280/1.92/H);gl.uniform1f(U('size'),k);gl.uniform1f(U('asp'),W/H);
+  gl.uniform2f(U('mouse'),view.mx,view.my);gl.uniform1f(U('hover'),view.hover);gl.uniform1f(U('burst'),view.burst);
+  gl.uniform1f(U('pitch'),view.pitch);gl.clearColor(0,0,0,0);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniform1f(U('yaw'),view.yaw+.45*view.idle*Math.sin(time*1.1));gl.uniform1f(U('open'),open);gl.uniform1f(U('time'),time);
+  gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);pass(S.pts,gl.POINTS,1,1);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
+  pass(S.streak,gl.LINES,0,0);pass(S.hair,gl.LINES,0,0);
+}
+
+const nav=document.getElementById('n'),title=document.getElementById('t');
+let current='Mixed Bouquet',since=null,shut=null,next=null;
+function mark(name){
+  title.textContent=name;
+  [...nav.children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===name));
+}
+NAMES.forEach(name=>{
+  const b=document.createElement('button');b.textContent=name;
+  b.onclick=()=>{next=name;shut=shut??performance.now()/1000;mark(name)};
+  nav.appendChild(b);
+});
+const src=document.querySelector('script').textContent;
+const panel=document.getElementById('p'),toggle=document.getElementById('h');
+panel.textContent=src.trim();
+function showCode(on){panel.hidden=!on;toggle.textContent=on?'Hide code':'Show code';toggle.setAttribute('aria-expanded',on)}
+let saved=null;try{saved=localStorage.getItem('code')}catch(e){}
+showCode(saved?saved==='shown':innerWidth>innerHeight);
+toggle.onclick=()=>{showCode(panel.hidden);try{localStorage.setItem('code',panel.hidden?'hidden':'shown')}catch(e){}};
+const pointers=new Map();
+let moved=0,lastTouch=-9,burstAt=-9,over=false,prev=0;
+const now=()=>performance.now()/1000;
+const zoomBy=f=>{view.zoom=Math.max(.5,Math.min(4,view.zoom*f));lastTouch=now()};
+const turn=(dx,dy)=>{view.yaw+=dx;view.pitch=Math.max(-1.2,Math.min(1.2,view.pitch+dy));lastTouch=now()};
+function aim(e){const r=canvas.getBoundingClientRect();view.mx=(e.clientX-r.left)/r.width*2-1;view.my=1-(e.clientY-r.top)/r.height*2}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);if(pointers.size===1)moved=0;view.spin=0;lastTouch=now();aim(e)};
+canvas.onpointermove=e=>{
+  aim(e);over=true;
+  const p=pointers.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p[0],dy=e.clientY-p[1];moved+=Math.abs(dx)+Math.abs(dy);
+  if(pointers.size===2){
+    const o=[...pointers].find(a=>a[0]!==e.pointerId)[1];
+    zoomBy(Math.hypot(e.clientX-o[0],e.clientY-o[1])/(Math.hypot(p[0]-o[0],p[1]-o[1])||1));moved=99;
+  }else{turn(dx*.008,dy*.006);view.spin=dx*.008}
+  pointers.set(e.pointerId,[e.clientX,e.clientY]);
+};
+const lift=e=>{
+  if(!pointers.delete(e.pointerId))return;
+  if(e.type==='pointerup'&&!pointers.size&&moved<6)burstAt=now();
+  if(e.pointerType!=='mouse')over=false;
+};
+canvas.onpointerup=canvas.onpointercancel=lift;
+canvas.onpointerleave=()=>over=false;
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoomBy(Math.exp(-e.deltaY*.0012))},{passive:false});
+canvas.ondblclick=()=>{view.yaw=view.pitch=view.spin=0;view.zoom=1};
+canvas.onkeydown=e=>{
+  const k={ArrowLeft:()=>turn(-.15,0),ArrowRight:()=>turn(.15,0),ArrowUp:()=>turn(0,-.1),ArrowDown:()=>turn(0,.1),'+':()=>zoomBy(1.15),'=':()=>zoomBy(1.15),'-':()=>zoomBy(.87),' ':()=>burstAt=now()}[e.key];
+  if(k){e.preventDefault();k()}
+};
+function loop(ms){
+  const t=ms/1000,dt=Math.min(.05,t-prev);prev=t;
+  if(!pointers.size){view.yaw+=view.spin;view.spin*=Math.exp(-dt*4)}
+  view.hover+=((over&&!pointers.size?1:0)-view.hover)*Math.min(1,dt*8);
+  view.idle+=((now()-lastTouch>4?1:0)-view.idle)*Math.min(1,dt*(now()-lastTouch>4?.8:6));
+  const since_=now()-burstAt;view.burst=since_<1.4?Math.sin(Math.PI*Math.pow(since_/1.4,.5)):0;if(since===null)since=t;
+  let open=smooth(0,1.1,t-since);
+  if(shut!==null){
+    open*=1-smooth(0,.4,t-shut);
+    if(t-shut>.4){current=next;shut=null;since=t;open=0}
+  }
+  draw(current,open,t);requestAnimationFrame(loop);
+}
+window.frame=(name,local,t,len)=>{if(title.textContent!==name)mark(name);draw(name,smooth(0,.9,local)*(1-smooth(len-.35,len,local)),t)};
+mark(current);
+if(!window.RECORD)requestAnimationFrame(loop);
+</script>
+</body>
+</html>
